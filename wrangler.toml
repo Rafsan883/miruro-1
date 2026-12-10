@@ -1,0 +1,8 @@
+name = "miruro-1"
+main = "src/index.js"
+compatibility_date = "2026-10-05"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+CACHE_ENABLED = "true"
+PROXY_ALLOWED_HOSTS = "*.shiora.top,*.flixcloud.cc,*.forestcdn.top,*.megaplay.buzz,megaplay.buzz,*.keeply.top,*.leafshoreriver.top,*.windsummercomet.top,*.qeltrix.top,*.nexabloom.top,*.crystaldrift.world,*.emeralddrift.world,*.distantdaydreams.org,*.krussdomi.com,krussdomi.com,*.vidtube.site,vidtube.site,*.ultracloud.cc,ultracloud.cc,*.anilist.co,*.dragonbyte.cc,*.vhscdn.to,vhscdn.to,*.velvetvault-94.top,*.leafshadecreek45.top,*.roburnt10.store,*.megaup.cc,megaup.cc,*.megaup.nl,megaup.nl"
