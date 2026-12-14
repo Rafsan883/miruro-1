@@ -440,14 +440,14 @@ async function handleWatch(anilistId, audio, epNum, ctx = {}) {
 
       for (const sub of provider.subtitles || []) {
         const subUrl = sub?.file || sub?.url;
-        if (!subUrl || subSeen.has(subUrl)) continue;
+        if (!subUrl || sub.kind === 'thumbnails' || sub.kind === 'chapters' || /thumbnails\.vtt(\?|$)/i.test(subUrl) || subSeen.has(subUrl)) continue;
         subSeen.add(subUrl);
         allowMediaUrl(subUrl);
-        const lang = (sub.language || 'en').toLowerCase();
+        const rawCode = String(sub.srclang || sub.language || sub.lang || '').toLowerCase().trim();
         subtitles.push({
           url: subUrl,
-          label: sub.label || 'English',
-          srclang: LANG_MAP[lang] || lang,
+          label: sub.label || sub.language || sub.lang || 'Unknown',
+          srclang: (rawCode && LANG_MAP[rawCode]) || rawCode || '',
           default: sub.default === true,
           source: provider.provider || 'miruro',
           ...(providerReferer ? { referer: providerReferer } : {}),

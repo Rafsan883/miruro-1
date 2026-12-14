@@ -136,84 +136,173 @@ app.get('/watch/miruro/:id/:audio/:ep{miruro-[0-9]+}', async (c) => {
   return cachedWatch(c, `watch:miruro:${id}:${audio}:${ep}${variant}`, () => miruroHandler.fetch(c.req.raw));
 });
 
-const LANG_CODES = {
+const CODE_TO_NAME = {
   eng: "English", en: "English", english: "English",
   jpn: "Japanese", ja: "Japanese", japanese: "Japanese",
   spa: "Spanish", es: "Spanish", spanish: "Spanish",
-  fre: "French", fr: "French", french: "French",
-  ger: "German", de: "German", german: "German",
+  fre: "French", fr: "French", fra: "French", french: "French",
+  ger: "German", de: "German", deu: "German", german: "German",
   por: "Portuguese", pt: "Portuguese", portuguese: "Portuguese",
   ita: "Italian", it: "Italian", italian: "Italian",
   ara: "Arabic", ar: "Arabic", arabic: "Arabic",
   rus: "Russian", ru: "Russian", russian: "Russian",
   kor: "Korean", ko: "Korean", korean: "Korean",
-  chi: "Chinese", zh: "Chinese", chinese: "Chinese",
+  chi: "Chinese", zh: "Chinese", zho: "Chinese", chinese: "Chinese",
   hin: "Hindi", hi: "Hindi", hindi: "Hindi",
   tur: "Turkish", tr: "Turkish", turkish: "Turkish",
   pol: "Polish", pl: "Polish", polish: "Polish",
-  dut: "Dutch", nl: "Dutch", dutch: "Dutch",
+  dut: "Dutch", nl: "Dutch", nld: "Dutch", dutch: "Dutch",
   vie: "Vietnamese", vi: "Vietnamese", vietnamese: "Vietnamese",
   tha: "Thai", th: "Thai", thai: "Thai",
   ind: "Indonesian", id: "Indonesian", indonesian: "Indonesian",
-  may: "Malay", ms: "Malay", malay: "Malay",
-  rum: "Romanian", ro: "Romanian", romanian: "Romanian",
+  may: "Malay", ms: "Malay", msa: "Malay", malay: "Malay",
+  rum: "Romanian", ro: "Romanian", ron: "Romanian", romanian: "Romanian",
   hun: "Hungarian", hu: "Hungarian", hungarian: "Hungarian",
-  gre: "Greek", el: "Greek", greek: "Greek",
+  gre: "Greek", el: "Greek", ell: "Greek", greek: "Greek",
   heb: "Hebrew", he: "Hebrew", hebrew: "Hebrew",
   swe: "Swedish", sv: "Swedish", swedish: "Swedish",
-  cze: "Czech", cs: "Czech", czech: "Czech",
+  cze: "Czech", cs: "Czech", ces: "Czech", czech: "Czech",
   fin: "Finnish", fi: "Finnish", finnish: "Finnish",
+  fil: "Filipino", tl: "Filipino", tagalog: "Filipino", filipino: "Filipino",
+  ukr: "Ukrainian", uk: "Ukrainian", ukrainian: "Ukrainian",
+  nor: "Norwegian", no: "Norwegian", norwegian: "Norwegian",
+  dan: "Danish", da: "Danish", danish: "Danish",
 };
 
-function detectSubLang(sub) {
-  if (sub.lang && sub.lang !== "Unknown") return sub.lang;
-  if (sub.label) return sub.label;
-  if (sub.srclang) {
-    const mapped = LANG_CODES[sub.srclang.toLowerCase()];
-    if (mapped) return mapped;
-    return sub.srclang;
+const NAME_TO_ISO = {
+  english: "en", en: "en", eng: "en",
+  japanese: "ja", ja: "ja", jpn: "ja",
+  spanish: "es", es: "es", spa: "es", espanol: "es",
+  french: "fr", fr: "fr", fre: "fr", fra: "fr", francais: "fr",
+  german: "de", de: "de", ger: "de", deu: "de", deutsch: "de",
+  portuguese: "pt", pt: "pt", por: "pt", portugues: "pt",
+  italian: "it", it: "it", ita: "it", italiano: "it",
+  arabic: "ar", ar: "ar", ara: "ar",
+  russian: "ru", ru: "ru", rus: "ru",
+  korean: "ko", ko: "ko", kor: "ko",
+  chinese: "zh", zh: "zh", chi: "zh", zho: "zh",
+  hindi: "hi", hi: "hi", hin: "hi",
+  turkish: "tr", tr: "tr", tur: "tr",
+  polish: "pl", pl: "pl", pol: "pl",
+  dutch: "nl", nl: "nl", dut: "nl", nld: "nl",
+  vietnamese: "vi", vi: "vi", vie: "vi",
+  thai: "th", th: "th", tha: "th",
+  indonesian: "id", id: "id", ind: "id",
+  malay: "ms", ms: "ms", may: "ms", msa: "ms",
+  romanian: "ro", ro: "ro", rum: "ro", ron: "ro",
+  hungarian: "hu", hu: "hu", hun: "hu",
+  greek: "el", el: "el", gre: "el", ell: "el",
+  hebrew: "he", he: "he", heb: "he",
+  swedish: "sv", sv: "sv", swe: "sv",
+  czech: "cs", cs: "cs", cze: "cs", ces: "cs",
+  finnish: "fi", fi: "fi", fin: "fi",
+  filipino: "tl", tagalog: "tl", fil: "tl", tl: "tl",
+  ukrainian: "uk", uk: "uk", ukr: "uk",
+  norwegian: "no", no: "no", nor: "no",
+  danish: "da", da: "da", dan: "da",
+};
+
+function inferIsoFromText(value) {
+  const words = String(value || "").toLowerCase().replace(/[^a-z]+/g, " ").trim().split(/\s+/);
+  for (const w of words) {
+    if (NAME_TO_ISO[w]) return NAME_TO_ISO[w];
   }
-  const url = sub.url || sub.file || "";
-  const filename = url.split("/").pop() || "";
-  const langMatch = filename.match(/[_.-]([a-z]{2,3})[_.-]?\d*\.[a-z]{2,4}$/i);
-  if (langMatch) {
-    const code = langMatch[1].toLowerCase();
-    if (LANG_CODES[code]) return LANG_CODES[code];
-  }
-  const urlLower = url.toLowerCase();
-  for (const [code, name] of Object.entries(LANG_CODES)) {
-    if (code.length >= 3 && urlLower.includes(`_${code}`) || urlLower.includes(`/${code}/`) || urlLower.includes(`-${code}.`) || urlLower.includes(`-${code}_`)) {
-      return name;
-    }
-  }
-  return "Unknown";
+  return null;
 }
 
-function normalizeMiruro(rawRes) {
+function normalizeSubEntry(sub) {
+  const url = sub.url || sub.file || "";
+  const rawLabel = (sub.label && sub.label !== "Unknown") ? String(sub.label).trim() : "";
+  const rawLang = (sub.lang && sub.lang !== "Unknown") ? String(sub.lang).trim() : "";
+  let label = rawLabel || (rawLang.length > 2 ? rawLang : "");
+  let srclang = inferIsoFromText(label || rawLang);
+
+  if (!srclang && sub.srclang) {
+    const code = String(sub.srclang).toLowerCase().trim();
+    if (NAME_TO_ISO[code]) srclang = NAME_TO_ISO[code];
+    else if (/^[a-z]{2}$/.test(code) && code !== "mi") srclang = code;
+  }
+
+  if (!label) {
+    if (srclang && CODE_TO_NAME[srclang]) label = CODE_TO_NAME[srclang];
+    else {
+      const filename = url.split("/").pop() || "";
+      const langMatch = filename.match(/[_.-]([a-z]{2,3})[_.-]?\d*\.[a-z]{2,4}$/i);
+      const urlCode = langMatch?.[1]?.toLowerCase();
+      if (urlCode && CODE_TO_NAME[urlCode]) {
+        label = CODE_TO_NAME[urlCode];
+        srclang = srclang || NAME_TO_ISO[urlCode];
+      } else {
+        const urlLower = url.toLowerCase();
+        for (const [code, name] of Object.entries(CODE_TO_NAME)) {
+          if (code.length >= 3 && (urlLower.includes(`_${code}`) || urlLower.includes(`/${code}/`) || urlLower.includes(`-${code}.`) || urlLower.includes(`-${code}_`))) {
+            label = name;
+            srclang = srclang || NAME_TO_ISO[code];
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  const finalLabel = label || (rawLang || "Unknown");
+  const finalIso = srclang || "und";
+  return {
+    label: finalLabel,
+    lang: finalLabel,
+    srclang: finalIso,
+    url,
+    ...(sub.default ? { default: true } : {}),
+    ...(sub.referer ? { referer: sub.referer } : {}),
+  };
+}
+
+function normalizeMiruro(rawRes, mode = 'embed') {
   const data = rawRes;
-  const streams = [];
+  const nativeStreams = [];
+  const embedStreams = [];
   const subtitles = [];
   let intro = { start: 0, end: 0 };
   let outro = { start: 0, end: 0 };
 
+  const captureSkip = (s) => {
+    if (s.intro && (s.intro.start || s.intro.end) && !intro.end) {
+      intro = { start: Number(s.intro.start) || 0, end: Number(s.intro.end) || 0 };
+    }
+    if (s.outro && (s.outro.start || s.outro.end) && !outro.end) {
+      outro = { start: Number(s.outro.start) || 0, end: Number(s.outro.end) || 0 };
+    }
+  };
+
   if (Array.isArray(data.streams)) {
     for (const s of data.streams) {
-      if (s.url && (s.type === "hls" || s.url.includes(".m3u8"))) {
-        streams.push({ ...s, type: "hls", url: s.url });
-        if (s.intro && (s.intro.start || s.intro.end) && !intro.end) {
-          intro = { start: Number(s.intro.start) || 0, end: Number(s.intro.end) || 0 };
-        }
-        if (s.outro && (s.outro.start || s.outro.end) && !outro.end) {
-          outro = { start: Number(s.outro.start) || 0, end: Number(s.outro.end) || 0 };
-        }
+      if (!s?.url) continue;
+      if (s.type === "hls" || s.url.includes(".m3u8")) {
+        nativeStreams.push({ ...s, type: "hls", url: s.url });
+        captureSkip(s);
+      } else if (s.type === "mp4") {
+        nativeStreams.push({ ...s, type: "mp4", url: s.url });
+        captureSkip(s);
+      } else if (s.type === "embed") {
+        embedStreams.push({ ...s, type: "embed", url: s.url });
+        captureSkip(s);
       }
     }
   }
   if (Array.isArray(data.subtitles)) {
     for (const s of data.subtitles) {
-      subtitles.push({ lang: detectSubLang(s), url: s.url || "" });
+      const u = s?.url || s?.file;
+      if (u && s.kind !== 'thumbnails' && s.kind !== 'chapters' && !/thumbnails\.vtt(\?|$)/i.test(u)) {
+        subtitles.push(normalizeSubEntry(s));
+      }
     }
   }
+
+  // Keep native HLS/MP4 ahead of embeds so TenZora never promotes an iframe over AnikoPlayer;
+  // only return embed fallbacks in non-hls mode when no native stream exists.
+  const streams = mode === 'hls'
+    ? nativeStreams
+    : (nativeStreams.length > 0 ? nativeStreams : embedStreams);
 
   if (streams.length === 0) return null;
   return { streams, subtitles, intro, outro };
@@ -227,13 +316,13 @@ async function tryProvider(provider, origin, signal) {
   return data?.error ? null : provider.normalize(data);
 }
 
-function playbackProviders(anilistId, audio, ep, embedOnly = false) {
+function playbackProviders(anilistId, audio, ep, embedOnly = false, mode = 'embed') {
   return [
     {
       name: "miruro",
       handler: miruroHandler,
       path: `/watch/miruro/${anilistId}/${audio}/miruro-${ep}${embedOnly ? '' : '?fast=true'}`,
-      normalize: normalizeMiruro,
+      normalize: (data) => normalizeMiruro(data, mode),
     },
   ];
 }
@@ -242,12 +331,12 @@ app.get('/api/watch/:anilistId/:lang/:ep', async (c) => {
   const { anilistId, lang, ep } = c.req.param();
   const audio = lang === 'dub' ? 'dub' : 'sub';
   const origin = new URL(c.req.url).origin;
-  const mode = c.req.query('mode');
+  const mode = c.req.query('mode') || 'embed';
   const embedOnly = mode === 'embed';
   c.header('Cache-Control', 'no-store');
   c.header('X-Playback-Mode', embedOnly ? 'embed' : 'native');
 
-  const providers = playbackProviders(anilistId, audio, ep, embedOnly);
+  const providers = playbackProviders(anilistId, audio, ep, embedOnly, mode);
   for (const provider of providers) {
     try {
       const normalized = await withDeadline(async (signal) => {
@@ -269,7 +358,7 @@ app.get('/api/hls/:anilistId/:lang/:ep', async (c) => {
   const { anilistId, lang, ep } = c.req.param();
   const audio = lang === 'dub' ? 'dub' : 'sub';
   const origin = new URL(c.req.url).origin;
-  const providers = playbackProviders(anilistId, audio, ep);
+  const providers = playbackProviders(anilistId, audio, ep, false, 'hls');
 
   for (const provider of providers) {
     try {
@@ -301,7 +390,9 @@ app.get('/api/subtitles', async c => {
   try {
     const targetUrl = c.req.query('url');
     const explicitRef = c.req.query('referer');
-    const candidateRefs = explicitRef ? [explicitRef] : [undefined, 'https://ultracloud.cc/', 'https://megaplay.buzz/', 'https://krussdomi.com/', 'https://vidtube.site/'];
+    let targetRef;
+    try { targetRef = `${new URL(targetUrl).origin}/`; } catch {}
+    const candidateRefs = explicitRef ? [explicitRef] : [undefined, 'https://miruro.cx/', 'https://miruro.tv/', 'https://ultracloud.cc/', 'https://megaplay.buzz/', 'https://krussdomi.com/', 'https://vidtube.site/', 'https://flixcloud.cc/', ...(targetRef ? [targetRef] : [])];
     let response = null;
     for (const ref of candidateRefs) {
       const headers = { Accept: '*/*', 'User-Agent': 'Mozilla/5.0' };

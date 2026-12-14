@@ -1,20 +1,28 @@
-﻿// Edge-safe network utilities - no Node-only imports on Cloudflare Workers
-let _store = null;
+import { AsyncLocalStorage } from 'node:async_hooks';
+
+// Edge-safe request context using AsyncLocalStorage (enabled via nodejs_compat)
+const _als = new AsyncLocalStorage();
 
 export function withRequestBudget(operation, maximum = 150, waitUntil, signal) {
-  const prev = _store;
-  _store = { budget: { remaining: maximum }, waitUntil, signal };
-  return Promise.resolve().then(operation).finally(() => { _store = prev; });
+  return _als.run({ budget: { remaining: maximum }, waitUntil, signal }, operation);
 }
 
-export function registerBackground(promise) { _store?.waitUntil?.(promise); }
-export function getRequestSignal() { return _store?.signal; }
+export function registerBackground(promise) {
+  _als.getStore()?.waitUntil?.(promise);
+}
+
+export function getRequestSignal() {
+  return _als.getStore()?.signal;
+}
 
 export function providerFetch(url, options = {}) {
-  if (_store?.signal?.aborted) return Promise.reject(_store.signal.reason);
-  if (_store?.budget && --_store.budget.remaining < 0) return Promise.reject(new Error('Provider request budget exhausted'));
+  const store = _als.getStore();
+  if (store?.signal?.aborted) return Promise.reject(store.signal.reason);
+  if (store?.budget && --store.budget.remaining < 0) {
+    return Promise.reject(new Error('Provider request budget exhausted'));
+  }
   const timeout = AbortSignal.timeout(12000);
-  const signals = [options.signal, _store?.signal, timeout].filter(Boolean);
+  const signals = [options.signal, store?.signal, timeout].filter(Boolean);
   const signal = AbortSignal.any(signals);
   return globalThis.fetch(url, { ...options, signal });
 }
